@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 260" fill="none">
+  <defs>
+    <linearGradient id="disc" x1="118" y1="24" x2="361" y2="241" gradientUnits="userSpaceOnUse"><stop stop-color="#d8d1ff"/><stop offset="1" stop-color="#bfb1fa"/></linearGradient>
+    <linearGradient id="cover" x1="151" y1="73" x2="333" y2="195" gradientUnits="userSpaceOnUse"><stop stop-color="#927cf6"/><stop offset="1" stop-color="#5942ca"/></linearGradient>
+    <linearGradient id="paper" x1="167" y1="62" x2="301" y2="168" gradientUnits="userSpaceOnUse"><stop stop-color="#fff"/><stop offset="1" stop-color="#e5dfff"/></linearGradient>
+    <linearGradient id="mint" x1="117" y1="155" x2="318" y2="230" gradientUnits="userSpaceOnUse"><stop stop-color="#91e9ce"/><stop offset="1" stop-color="#38ac91"/></linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffdb85"/><stop offset="1" stop-color="#ffad55"/></linearGradient>
+    <filter id="shadow" x="-30%" y="-40%" width="170%" height="200%"><feGaussianBlur stdDeviation="7"/></filter>
+    <pattern id="dots" width="15" height="15" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.15" fill="#9c89ee" opacity=".45"/></pattern>
+  </defs>
+  <circle cx="249" cy="127" r="112" fill="url(#disc)"/>
+  <circle cx="249" cy="127" r="102" stroke="#eee9ff" stroke-width="1.5" stroke-dasharray="3 6"/>
+  <path d="M40 62h73v113H40zM355 36h85v92h-85z" fill="url(#dots)"/>
+  <path d="M83 149c13-35 50-64 91-84m142 137c41-10 76-34 91-64" stroke="#a998eb" stroke-width="1.5" stroke-dasharray="5 6" stroke-linecap="round"/>
+  <ellipse cx="248" cy="222" rx="137" ry="15" fill="#7057c4" opacity=".27" filter="url(#shadow)"/>
+  <!-- Lower book -->
+  <path d="m117 170 129-49 114 49-126 51-117-45z" fill="#278e79"/>
+  <path d="m121 174 113 43 121-48v15l-121 50-113-44z" fill="#278e79"/>
+  <path d="m126 173 107 41 118-47v13l-117 48-108-41z" fill="#fff8e9"/>
+  <path d="m132 180 101 39 111-45m-111 50 111-45" stroke="#d5cab1" stroke-width="1.4"/>
+  <path d="m117 167 128-50 115 49-126 51z" fill="url(#mint)"/>
+  <path d="m117 167 117 45 126-49v5l-126 51-117-45z" fill="#39a88e"/>
+  <!-- Upper book and pages -->
+  <path d="m132 135 124-51 94 41-119 53z" fill="#4f3bbc"/>
+  <path d="m132 140 99 43 119-53v13l-119 52-99-43z" fill="#4933aa"/>
+  <path d="m138 138 93 39 115-50v12l-115 51-93-40z" fill="#f4ecff"/>
+  <path d="m143 144 88 38 108-47m-108 51 108-47" stroke="#c9bce9" stroke-width="1.4"/>
+  <path d="m132 132 123-51 95 41-119 53z" fill="url(#cover)"/>
+  <path d="m132 132 99 42 119-52v5l-119 53-99-42z" fill="#6750d1"/>
+  <!-- Open notebook -->
+  <path d="m158 103 79 32 71-33 10 9-77 39-88-36z" fill="#5340b5"/>
+  <path d="M155 96q38-16 83 21l3 28q-39-37-83-37z" fill="#c5b6fb"/>
+  <path d="M238 117q30-42 76-37l3 25q-43-2-76 40z" fill="#b5a4ed"/>
+  <path d="M155 94q39-18 83 20l3 25q-38-36-83-35z" fill="url(#paper)"/>
+  <path d="M238 114q32-42 76-37l3 24q-43-3-76 38z" fill="#fff"/>
+  <path d="M238 114q2 11 3 25" stroke="#ab9bdc" stroke-width="2"/>
+  <g stroke="#b6a8e3" stroke-width="2" stroke-linecap="round">
+    <path d="M171 94q24-5 53 16m-50-9q23-4 52 16m-43-9q19-1 40 14"/>
+    <path d="M253 111q23-26 51-27m-48 32q22-24 48-25m-45 30q20-21 43-23"/>
+  </g>
+  <!-- Bookmark -->
+  <path d="m272 101 8-6 6 24-6-3-4 7z" fill="#ffab77"/>
+  <!-- Pencil -->
+  <g transform="rotate(24 337 101)">
+    <path d="M330 52h13v91l-6.5 16-6.5-16z" fill="#e79a42"/>
+    <path d="M330 55h5v88h-5z" fill="#ffcd68"/>
+    <path d="M335 55h4v88h-4z" fill="#ffdf86"/>
+    <path d="m330 143 6.5 16 6.5-16-4 3-4-3z" fill="#f8d5a4"/>
+    <path d="m333.5 151 3 8 3-8z" fill="#4b397e"/>
+    <path d="M330 52q0-5 6.5-5t6.5 5v6h-13z" fill="#f292a7"/>
+    <path d="M330 57h13v5h-13z" fill="#d6c7f4"/>
+  </g>
+  <!-- Sparkles -->
+  <path d="m112 57 3.5 10.5L126 71l-10.5 3.5L112 85l-3.5-10.5L98 71l10.5-3.5z" fill="#ffbe69"/>
+  <path d="m374 62 2.5 7.5 7.5 2.5-7.5 2.5L374 82l-2.5-7.5L364 72l7.5-2.5z" fill="#fff"/>
+  <path d="m81 113 2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#8b77e8"/>
+  <circle cx="143" cy="42" r="4" fill="#a18bec"/>
+  <circle cx="392" cy="149" r="4" fill="#f4a987"/>
+  <circle cx="99" cy="192" r="3" fill="#9e89ef"/>
+</svg>
