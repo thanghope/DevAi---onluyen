@@ -9,7 +9,12 @@ import { networkInterfaces } from 'node:os';
 import { extractDocument } from './importer.js';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const dataDir = process.env.DEVAI_DATA_DIR || join(root, 'data');
+const dataDir = process.env.DEVAI_DATA_DIR || (
+  process.env.VERCEL
+    ? join('/tmp', 'data')
+    : join(root, 'data')
+);
+
 mkdirSync(dataDir, { recursive: true });
 const db = new DatabaseSync(join(dataDir, 'devai.sqlite'));
 db.exec(`
