@@ -264,6 +264,13 @@ label textarea { resize: vertical; min-height: 65px; }
 .exam-option { display: flex; align-items: center; gap: 9px; padding: 11px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-size: 14px; font-weight: 500; }
 .exam-option:has(input:checked) { background: #f0edff; border-color: #a091ef; color: var(--purple-dark); }
 .exam-option input { accent-color: var(--purple); }
+.answer-list { display: grid; gap: 9px; }
+.exam-option { display: flex; align-items: center; justify-content: flex-start; text-align: left; min-width: 0; }
+.exam-option > input[type=radio] {
+  width: 18px; height: 18px; flex: 0 0 18px; margin: 0; padding: 0;
+  border: 0; border-radius: 0; background: transparent; appearance: auto;
+}
+.exam-option > span { min-width: 0; flex: 1; overflow-wrap: anywhere; line-height: 1.5; }
 .heading-actions, .import-footer { display: flex; align-items: center; gap: 10px; }
 .auth-page { min-height: min(680px, 75vh); display: grid; place-items: center; padding: 20px 0; }
 .auth-card { width: min(100%, 430px); border: 1px solid var(--line); border-radius: 20px; background: #fff; padding: 28px; box-shadow: 0 8px 30px #3029580c; }
@@ -438,6 +445,35 @@ body { background: #eef2f7; color: var(--ink); }
 .sheet-back { display: flex; align-items: center; justify-content: center; gap: 5px; margin-top: 7px; padding: 9px 4px; border-radius: 8px; color: #536279; background: #f0f3f7; font-size: 12px; font-weight: 600; }
 .sheet-toggle { display: none; }
 .exam-empty { color: #68768a; text-align: center; }
+.setup-workspace { min-height: 100vh; background: #eef2f7; }
+.join-setup { max-width: 920px; margin: 28px auto; padding: 0 16px 36px; }
+.join-hero, .join-setup-form { padding: clamp(20px, 3vw, 36px); }
+.join-hero { background: linear-gradient(120deg, #214edc, #5146eb); color: white; border-radius: 18px 18px 0 0; }
+.join-hero > span { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; background: #ffffff28; border-radius: 20px; font-size: 12px; }
+.join-hero h1 { margin: 13px 0 7px; font-size: clamp(25px, 4vw, 38px); line-height: 1.2; }
+.join-hero p { margin: 0; color: #e1e9ff; line-height: 1.55; }
+.join-setup-form { display: grid; gap: 22px; background: white; border: 1px solid #dfe5ee; border-radius: 0 0 18px 18px; }
+.join-setup-form > label { max-width: 480px; }
+.join-setup-form.recovering fieldset, .join-setup-form.recovering .setup-settings { display: none; }
+.join-setup-form fieldset { min-width: 0; padding: 0; margin: 0; border: 0; }
+.join-setup-form legend { font-weight: 650; font-size: 14px; color: #35445b; margin-bottom: 10px; }
+.scope-options, .mode-options { display: grid; gap: 9px; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+.mode-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.scope-options label, .mode-options label { position: relative; display: grid; gap: 5px; padding: 13px; border: 1px solid #dce4ee; border-radius: 12px; cursor: pointer; }
+.scope-options label:has(input:checked), .mode-options label:has(input:checked) { border-color: #2860e8; box-shadow: inset 0 0 0 1px #2860e8; background: #edf4ff; }
+.scope-options input, .mode-options input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.scope-options label:focus-within, .mode-options label:focus-within { outline: 2px solid #8eabf8; }
+.scope-options small, .mode-options small { color: #65738a; font-weight: 400; line-height: 1.4; }
+.setup-settings { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 25px; border-top: 1px solid #e3e9f1; padding-top: 16px; }
+.setup-settings label { display: flex; align-items: center; gap: 7px; }
+.setup-settings input[type=checkbox] { width: 16px; height: 16px; accent-color: #2860e8; }
+.setup-settings select { width: auto; padding: 7px; }
+.practice-feedback p { margin: 10px 0 0; padding: 8px 12px; border-radius: 8px; font-size: 13px; }
+.feedback-correct { background: #e4f6ec; color: #216b45; }
+.feedback-wrong { background: #fff1dc; color: #875415; }
+.exam-choice b { min-width: 0; }
+.exam-choice { justify-content: flex-start; }
+@media (max-width: 520px) { .mode-options { grid-template-columns: 1fr; } }
 @media (max-width: 850px) {
   .exam-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px 15px 35px; }
   .quiz-sheet { order: -1; position: sticky; top: 65px; z-index: 5; padding: 0; }

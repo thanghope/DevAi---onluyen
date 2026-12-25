@@ -54,8 +54,11 @@ function demoState() {
 let user = null, state, route = 'overview', routeId = '', quizIndex = 0;
 let menu = '', modal = '', authMode = 'login', query = '', subject = 'Tất cả', editor = null, mobileOpen = false;
 let published = [], pendingPublish = null, shareCode = '', editorId = '', activeRun = null, runAnswers = [], runIndex = 0;
-let activeReceipt = null, submissionList = null, loadingDetail = '', detailError = '', submitting = false;
+let runFlags = [], runFeedback = {}, joinPreview = null;
+let recoveryAnswers = null;
+let activeReceipt = null, submissionList = null, loadingDetail = '', detailError = '', detailMissing = false, submitting = false;
 let runSaveQueue = Promise.resolve();
+let runSaveTimer;
 let quizFilter = 'all', sheetOpen = false, quizStarted = 0;
 let editorFilter = 'all';
 let importText = '', importName = '', importNotes = [], importBusy = false, importError = '';
@@ -79,7 +82,7 @@ function guestState() {
 async function api(path, method = 'GET', data) {
   const r = await fetch('/api/' + path, { method, headers: data ? { 'Content-Type': 'application/json' } : {}, body: data ? JSON.stringify(data) : undefined });
   const result = await r.json();
-  if (!r.ok) throw new Error(result.error || 'Có lỗi xảy ra.');
+  if (!r.ok) { const error = new Error(result.error || 'Có lỗi xảy ra.'); error.status = r.status; throw error; }
   return result;
 }
 function save() {
@@ -137,6 +140,8 @@ function readRoute() {
     quizStarted = Number(sessionStorage.getItem(key)) || Date.now();
     sessionStorage.setItem(key, String(quizStarted));
   }
+  if (route === 'take') { quizFilter = 'all'; sheetOpen = false; }
+  if (route !== 'join') joinPreview = null;
   if (route === 'create' && !editor) {
     const existing = state.custom.find(q => q.id === routeId);
     editor = existing ? structuredClone(existing) : newEditor(); editorId = existing?.id || '';
@@ -262,29 +267,33 @@ function quizPage() {
   if (!q) return `<div class="empty-state"><h2>Không tìm thấy bài tập</h2><button class="secondary-btn" data-go="library">Về kho bài tập</button></div>`;
   const answers = state.drafts[q.id] || [];
   const flags = state.quizFlags?.[q.id] || [];
+  return examWorkspace(q, answers, flags, false);
+}
+function examWorkspace(q, answers, flags, assigned) {
   const count = answers.filter(answered).length;
   const visible = q.questions.map((x, i) => ({ x, i })).filter(({ i }) =>
     quizFilter === 'all' || (quizFilter === 'unanswered' ? !answered(answers[i]) : flags.includes(i)));
   return `<div class="exam-workspace">
     <header class="exam-header">
-      <button class="exam-brand" data-go="library"><img src="/mark.svg" alt=""><span><strong>DevAi Ôn Tập</strong><small>${esc(q.title)}</small></span></button>
+      <button class="exam-brand" data-go="${assigned ? 'join' : 'library'}"><img src="/mark.svg" alt=""><span><strong>DevAi Ôn Tập</strong><small>${esc(q.title)}</small></span></button>
       <div class="exam-header-actions"><span class="exam-count">Đã làm <strong id="quiz-count">${count}/${q.questions.length}</strong></span>
-        <span class="exam-clock">${icon('clock', 16)} <span id="quiz-clock">00:00</span></span>
-        <button class="exam-submit" data-action="request-quiz-submit">Nộp bài</button></div>
+        ${assigned && activeRun.mode === 'practice' ? '' : `<span class="exam-clock">${icon('clock', 16)} <span id="${assigned ? 'time-left' : 'quiz-clock'}">00:00</span></span>`}
+        <button class="exam-submit" data-action="${assigned ? 'ask-submit' : 'request-quiz-submit'}">Nộp bài</button></div>
     </header>
     <div class="exam-layout">
       <main class="exam-main">
-        <div class="exam-filter-bar"><div><span class="mode-badge">Ôn tập</span><strong>${esc(q.subject)}</strong></div>
+        <div class="exam-filter-bar"><div><span class="mode-badge">${assigned && activeRun.mode !== 'practice' ? 'Thi thử' : 'Ôn tập'}</span><strong>${esc(q.subject)}</strong></div>
           <div class="exam-filters">${[['all','Tất cả'],['unanswered','Chưa làm'],['flagged','Đánh dấu']].map(([id, label]) => `<button class="${quizFilter === id ? 'selected' : ''}" data-quiz-filter="${id}">${label}</button>`).join('')}</div>
         </div>
         <div class="exam-cards">${visible.length ? visible.map(({ x, i }) => `<article class="exam-card" id="exam-question-${i}">
-          <div class="exam-card-head"><div><strong>Câu ${i + 1}</strong><span>${esc(q.subject)}</span></div>
+          <div class="exam-card-head"><div><strong>Câu ${i + 1}</strong><span>${esc(x.section || q.subject)}</span></div>
             <button class="flag-btn ${flags.includes(i) ? 'flagged' : ''}" data-flag="${i}" aria-pressed="${flags.includes(i)}">${icon('flag', 16)} Đánh dấu</button></div>
           <h2>${esc(x.text)}</h2>
-          <div class="exam-options">${x.type === 'short' ? `<input class="short-answer" data-quiz-short="${i}" maxlength="250" placeholder="Nhập câu trả lời..." value="${esc(answers[i] || '')}">` :
+          <div class="exam-options">${x.type === 'short' ? `<input class="short-answer" ${assigned ? 'data-run-short' : 'data-quiz-short'}="${i}" maxlength="250" placeholder="Nhập câu trả lời..." value="${esc(answers[i] || '')}">` :
             x.options.map((o, j) => `<button class="exam-choice ${answers[i] === j ? 'selected' : ''}" data-quiz-choice="${i}:${j}" aria-pressed="${answers[i] === j}"><span>${String.fromCharCode(65 + j)}</span><b>${esc(o)}</b></button>`).join('')}</div>
+          ${assigned && activeRun.mode === 'practice' ? `<div class="practice-feedback" id="feedback-${i}">${practiceFeedbackHtml(runFeedback[i])}</div>${x.type === 'short' ? `<button class="mini-action" data-check-short="${i}">Kiểm tra đáp án</button>` : ''}` : ''}
         </article>`).join('') : '<div class="exam-card exam-empty">Không có câu hỏi phù hợp với bộ lọc.</div>'}</div>
-        <div class="exam-bottom"><span>Đã làm <strong class="quiz-count-copy">${count}/${q.questions.length}</strong> câu</span><button class="exam-submit" data-action="request-quiz-submit">Nộp bài ngay</button></div>
+        <div class="exam-bottom"><span>Đã làm <strong class="quiz-count-copy">${count}/${q.questions.length}</strong> câu</span><button class="exam-submit" data-action="${assigned ? 'ask-submit' : 'request-quiz-submit'}">Nộp bài ngay</button></div>
       </main>
       <aside class="quiz-sheet ${sheetOpen ? 'expanded' : ''}">
         <button class="sheet-toggle" data-action="toggle-sheet">${icon('grid', 17)} Phiếu trả lời <span class="quiz-count-copy">${count}/${q.questions.length}</span> ${icon('down', 16)}</button>
@@ -292,8 +301,8 @@ function quizPage() {
           <div class="sheet-legend"><span><i></i> Chưa làm</span><span><i class="done"></i> Đã chọn</span><span><i class="marked"></i> Đánh dấu</span></div>
           <div class="sheet-grid">${q.questions.map((_, i) => `<button data-jump="${i}" class="sheet-number ${answered(answers[i]) ? 'done' : ''} ${flags.includes(i) ? 'marked' : ''}">${i + 1}</button>`).join('')}</div>
           <div class="sheet-stats"><div><strong id="sheet-done">${count}</strong><span>Đã làm</span></div><div><strong id="sheet-empty">${q.questions.length - count}</strong><span>Chưa làm</span></div><div><strong id="sheet-flag">${flags.length}</strong><span>Đánh dấu</span></div></div>
-          <button class="exam-submit sheet-submit" data-action="request-quiz-submit">Nộp bài</button>
-          <button class="sheet-back" data-go="library">${icon('left', 16)} Quay lại chọn đề</button>
+          <button class="exam-submit sheet-submit" data-action="${assigned ? 'ask-submit' : 'request-quiz-submit'}">Nộp bài</button>
+          <button class="sheet-back" data-go="${assigned ? 'join' : 'library'}">${icon('left', 16)} Quay lại chọn đề</button>
         </div>
       </aside>
     </div>
@@ -366,6 +375,7 @@ function editorPage() {
       ${q.source ? `<p class="import-status ${q.source === 'missing' ? 'needs-review' : ''}">${({ key: 'Đã đọc từ bảng đáp án', marked: 'Đã nhận diện dấu đáp án', suggested: 'Đáp án được gợi ý tự động, hãy kiểm tra', missing: 'Chưa xác định đáp án, hãy chọn trước khi lưu', manual: 'Đã chọn đáp án' })[q.source] || ''}</p>` : ''}
       <label>Dạng câu hỏi<select data-type-q="${i}">${[['single','Trắc nghiệm một đáp án'],['boolean','Đúng / Sai'],['short','Trả lời ngắn']].map(([v, label]) => `<option value="${v}" ${(q.type || 'single') === v ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
       <label>Nội dung câu hỏi<input required maxlength="500" data-edit-q="${i}" data-field="text" value="${esc(q.text)}" placeholder="Nhập câu hỏi"></label>
+      <label>Nhóm / bài học (tùy chọn)<input maxlength="100" data-edit-q="${i}" data-field="section" value="${esc(q.section)}" placeholder="Ví dụ: Bài 11"></label>
       ${q.type === 'short' ? `<label>Đáp án mẫu<input required maxlength="250" data-edit-q="${i}" data-field="answer" value="${esc(q.answer || '')}" placeholder="Nhập đáp án đúng"></label>` : `
       <p class="field-hint">Chọn vòng tròn bên cạnh đáp án đúng.</p>
       ${(q.type === 'boolean' ? ['Đúng', 'Sai'] : q.options).map((o, j) => `<div class="edit-option"><input type="radio" name="correct-${i}" aria-label="Đáp án ${j + 1} đúng" data-correct="${i}" value="${j}" ${q.correct === j ? 'checked' : ''}><span>${String.fromCharCode(65 + j)}.</span>${q.type === 'boolean' ? `<span>${o}</span>` : `<input required maxlength="250" aria-label="Nội dung đáp án ${j + 1}" data-edit-q="${i}" data-field="option" data-option="${j}" value="${esc(o)}" placeholder="Đáp án ${j + 1}">`}</div>`).join('')}`}
@@ -413,25 +423,60 @@ function importPage() {
     <p class="import-hint">Định dạng dễ nhận diện gồm “Câu 1.”, các lựa chọn “A. / B. / C. / D.” và “Đáp án: B” hoặc bảng đáp án “1.B 2.C”. Câu chưa có đáp án sẽ được đánh dấu để bạn kiểm tra.</p>`;
 }
 function joinPage() {
+  if (joinPreview) {
+    const { code, exam } = joinPreview;
+    return `<div class="setup-workspace"><header class="exam-header"><button class="exam-brand" data-action="change-code"><img src="/mark.svg" alt=""><span><strong>DevAi Ôn Tập</strong><small>Thiết lập bài làm</small></span></button></header>
+      <div class="join-setup"><div class="join-hero"><span>${icon('file', 16)} Đề ${esc(code)}</span>
+      <h1>${esc(exam.title)}</h1><p>${esc(exam.description || `${exam.total} câu hỏi · ${exam.subject}`)}</p></div>
+      <form id="start-run-form" class="join-setup-form ${joinPreview.recovering ? 'recovering' : ''}">
+        ${joinPreview.recovering ? '<p class="version-note">Hãy kiểm tra đúng tên đề. DevAi sẽ tạo lượt mới, bắt đầu lại thời gian và khôi phục đáp án theo thứ tự câu cũ.</p>' : ''}
+        <label>Họ và tên thí sinh<input name="name" required minlength="2" maxlength="60" value="${esc(user?.name || '')}" placeholder="Nhập họ tên của bạn"></label>
+        <fieldset><legend>Chọn phạm vi ôn tập</legend><div class="scope-options">
+          ${[{ name: '', count: exam.total }, ...exam.sections].map((s, i) => `<label><input type="radio" name="scope" value="${esc(s.name)}" ${i === 0 ? 'checked' : ''}><strong>${esc(s.name || 'Tất cả')}</strong><small>${s.count} câu</small></label>`).join('')}
+        </div></fieldset>
+        <fieldset><legend>Chọn chế độ làm bài</legend><div class="mode-options">
+          <label><input type="radio" name="mode" value="exam" checked><strong>Thi thử</strong><small>Đếm giờ, chấm điểm sau khi nộp.</small></label>
+          <label><input type="radio" name="mode" value="practice"><strong>Luyện tập</strong><small>Kiểm tra đúng sai ngay, không giới hạn giờ.</small></label>
+        </div></fieldset>
+        <div class="setup-settings"><label><input type="checkbox" name="shuffleQuestions"> Đảo thứ tự câu hỏi</label>
+          <label><input type="checkbox" name="shuffleOptions"> Đảo thứ tự đáp án</label>
+          <label>Thời gian (phút)<select name="minutes">${[...new Set([exam.minutes, ...[5, 10, 15, 20, 30, 45, 60, 90, 120].filter(n => n < exam.minutes)])].sort((a,b) => a-b).map(n => `<option value="${n}" ${n === exam.minutes ? 'selected' : ''}>${n} phút</option>`).join('')}</select></label></div>
+        <p class="form-error" role="alert"></p><div class="quiz-controls"><button class="primary-btn" type="submit">Bắt đầu làm bài ${icon('right', 17)}</button>
+        <button class="secondary-btn" type="button" data-action="change-code">Đổi mã đề</button></div>
+      </form></div></div>`;
+  }
   return `<div class="page-heading"><div class="eyebrow">${icon('key', 15)} THAM GIA</div><h1>Vào làm bài</h1><p>Nhập mã được người giao đề gửi để bắt đầu.</p></div>
     <form id="join-form" class="work-panel join-panel">
       <span class="stat-icon violet">${icon('key', 24)}</span>
       <label>Mã đề<input name="code" required minlength="8" maxlength="8" pattern="[A-Za-z0-9]{8}" value="${esc(routeId.toUpperCase())}" placeholder="Ví dụ: A1B2C3D4" class="code-input"></label>
-      <label>Tên học viên<input name="name" required minlength="2" maxlength="60" value="${esc(user?.name || '')}" placeholder="Nhập tên của bạn"></label>
-      <p class="form-error" role="alert"></p><button type="submit" class="primary-btn">Bắt đầu làm bài ${icon('right', 17)}</button>
+      <p class="form-error" role="alert"></p><button type="submit" class="primary-btn">Xem thông tin đề ${icon('right', 17)}</button>
     </form>`;
 }
 function takePage() {
-  if (!activeRun || activeRun.id !== routeId) return detailPlaceholder();
-  const exam = activeRun.exam;
-  return `<div class="page-heading"><div class="eyebrow">${icon('file', 15)} BÀI ĐƯỢC GIAO</div><h1>${esc(exam.title)}</h1>
-    <p>${esc(exam.subject)} · Học viên ${esc(activeRun.name)} · ${exam.questions.length} câu</p></div>
-    <div class="exam-bar"><strong>${icon('clock', 18)} Còn lại <span id="time-left"></span></strong><span id="run-progress">${runAnswers.filter(answered).length}/${exam.questions.length} câu đã trả lời</span></div>
-    <div class="review-list">${exam.questions.map((q, i) => `<article class="work-panel exam-question"><h2>Câu ${i + 1}</h2><p>${esc(q.text)}</p>
-      ${q.type === 'short' ? `<input class="short-answer" data-run-short="${i}" maxlength="250" placeholder="Nhập câu trả lời..." value="${esc(runAnswers[i] || '')}">` :
-        `<div class="answer-list">${q.options.map((o, j) => `<label class="exam-option"><input type="radio" name="run-${i}" data-run-answer="${i}" value="${j}" ${runAnswers[i] === j ? 'checked' : ''}><span>${String.fromCharCode(65 + j)}. ${esc(o)}</span></label>`).join('')}</div>`}
-    </article>`).join('')}</div>
-    <button class="primary-btn" data-action="ask-submit">${icon('check', 18)} Nộp bài</button>`;
+  if (!activeRun || activeRun.id !== routeId) {
+    let saved;
+    try { saved = JSON.parse(sessionStorage.getItem('devai-run-' + routeId)); } catch {}
+    if (detailMissing && Array.isArray(saved) && saved.some(answered)) return `<div class="page-heading"><h1>Khôi phục bài làm</h1>
+      <p>Máy chủ không còn tìm thấy lượt cũ. Nhập lại mã đề và tên để tạo lượt mới, sau đó kiểm tra các đáp án đã khôi phục.</p></div>
+      <form id="recover-run-form" class="work-panel join-panel"><label>Mã đề<input name="code" required minlength="8" maxlength="8" placeholder="Mã đề 8 ký tự"></label>
+      <p class="form-error" role="alert"></p><button class="primary-btn" type="submit">Xem lại đề</button></form>`;
+    return detailPlaceholder();
+  }
+  return examWorkspace(activeRun.exam, runAnswers, runFlags, true);
+}
+function practiceFeedbackHtml(feedback) {
+  if (!feedback) return '';
+  return `<p class="${feedback.correct ? 'feedback-correct' : 'feedback-wrong'}">${feedback.correct ? '✓ Chính xác' : 'Đáp án đúng'} · ${esc(feedback.answer)}${feedback.explanation ? ' · ' + esc(feedback.explanation) : ''}</p>`;
+}
+async function checkRunAnswer(i) {
+  if (!activeRun || activeRun.mode !== 'practice' || !answered(runAnswers[i])) return;
+  const answer = runAnswers[i];
+  try {
+    const feedback = await api('runs/' + activeRun.id + '/check', 'POST', { index: i, answer });
+    if (runAnswers[i] !== answer) return;
+    runFeedback[i] = feedback;
+    const el = $('#feedback-' + i); if (el) el.innerHTML = practiceFeedbackHtml(feedback);
+  } catch (e) { toast('Chưa kiểm tra được đáp án. ' + e.message); }
 }
 function receiptPage() {
   if (!activeReceipt || activeReceipt.id !== routeId) return detailPlaceholder();
@@ -468,30 +513,36 @@ async function loadDetail(kind, id) {
       (kind === 'submissions' && submissionList?.code === id)) return;
   const key = kind + '/' + id;
   if (loadingDetail === key) return;
-  loadingDetail = key; detailError = '';
+  loadingDetail = key; detailError = ''; detailMissing = false;
   try {
     if (kind === 'take') {
       const { run } = await api('runs/' + id);
       if (run.submissionId) { if (route === kind && routeId === id) goto('receipt', run.submissionId); return; }
-      activeRun = run;
+      activeRun = run; runFeedback = {};
+      try { runFlags = JSON.parse(sessionStorage.getItem('devai-flags-' + id)) || []; } catch { runFlags = []; }
       try { runAnswers = JSON.parse(sessionStorage.getItem('devai-run-' + id)) || run.answers || []; } catch { runAnswers = run.answers || []; }
     } else if (kind === 'receipt') activeReceipt = (await api('receipts/' + id)).receipt;
     else submissionList = { ...(await api('exams/' + id + '/submissions')), code: id };
-  } catch (e) { detailError = e.message; }
+  } catch (e) { detailError = e.message; detailMissing = e.status === 404; }
   finally { if (loadingDetail === key) loadingDetail = ''; if (route === kind && routeId === id) { render(); updateClock(); } }
 }
 function saveRun() {
   if (activeRun) {
     const id = activeRun.id, answers = [...runAnswers];
     sessionStorage.setItem('devai-run-' + id, JSON.stringify(answers));
-    runSaveQueue = runSaveQueue.then(() => api('runs/' + id + '/answers', 'PUT', { answers })).catch(() => null);
+    clearTimeout(runSaveTimer);
+    runSaveTimer = setTimeout(() => queueRunSave(id, answers), 250);
   }
+  refreshQuizUI();
   const p = $('#run-progress');
   if (p && activeRun) p.textContent = `${runAnswers.filter(answered).length}/${activeRun.exam.questions.length} câu đã trả lời`;
 }
+function queueRunSave(id, answers) {
+  runSaveQueue = runSaveQueue.then(() => api('runs/' + id + '/answers', 'PUT', { answers })).catch(() => null);
+}
 let retryAt = 0;
 function updateClock() {
-  if (route !== 'take' || !activeRun || activeRun.id !== routeId) return;
+  if (route !== 'take' || !activeRun || activeRun.id !== routeId || !activeRun.deadline) return;
   const remaining = Math.max(0, Math.ceil((activeRun.deadline - Date.now()) / 1000));
   const clock = $('#time-left');
   if (clock) clock.textContent = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`;
@@ -501,12 +552,19 @@ async function submitRun() {
   if (!activeRun || submitting) return;
   submitting = true; closeModal();
   try {
+    clearTimeout(runSaveTimer);
+    queueRunSave(activeRun.id, [...runAnswers]);
     await runSaveQueue;
     const { receipt } = await api('runs/' + activeRun.id + '/submit', 'POST', { answers: runAnswers });
     sessionStorage.removeItem('devai-run-' + activeRun.id);
+    sessionStorage.removeItem('devai-flags-' + activeRun.id);
     activeReceipt = receipt; goto('receipt', receipt.id); toast('Đã nộp bài.');
     await refreshPublished();
-  } catch (e) { retryAt = Date.now() + 10000; toast('Chưa nộp được bài. ' + e.message); }
+  } catch (e) {
+    retryAt = Date.now() + 10000;
+    if (e.status === 404) { activeRun = null; detailError = e.message; detailMissing = true; render(); }
+    else toast('Chưa nộp được bài. ' + e.message);
+  }
   finally { submitting = false; }
 }
 setInterval(updateClock, 1000);
@@ -531,9 +589,10 @@ function render() {
     case 'import': page = importPage(); break;
     default: page = overview();
   }
-  app.innerHTML = route === 'quiz' && findQuiz(routeId) ? page : shell(page);
+  app.innerHTML = (route === 'quiz' && findQuiz(routeId)) || (route === 'take' && activeRun?.id === routeId) || (route === 'join' && joinPreview) ? page : shell(page);
   renderModal();
   updateQuizClock();
+  updateClock();
 }
 function renderModal() {
   if (!modal) { overlay.innerHTML = ''; document.body.classList.remove('modal-open'); return; }
@@ -623,8 +682,9 @@ function updateQuizClock() {
 }
 setInterval(updateQuizClock, 1000);
 function refreshQuizUI() {
-  const q = findQuiz(routeId); if (!q || route !== 'quiz') return;
-  const a = state.drafts[q.id] || [], flags = state.quizFlags?.[q.id] || [];
+  const assigned = route === 'take', q = assigned ? activeRun?.exam : findQuiz(routeId);
+  if (!q || !['quiz', 'take'].includes(route)) return;
+  const a = assigned ? runAnswers : state.drafts[q.id] || [], flags = assigned ? runFlags : state.quizFlags?.[q.id] || [];
   const count = a.filter(answered).length, total = q.questions.length;
   const top = $('#quiz-count'); if (top) top.textContent = count + '/' + total;
   document.querySelectorAll('.quiz-count-copy').forEach(el => el.textContent = count + '/' + total);
@@ -665,10 +725,22 @@ document.addEventListener('click', async e => {
     if (q.options.length < 4) { q.options.push(''); render(); }
     return;
   }
+  if (el.dataset.quizChoice != null && route === 'take' && activeRun) {
+    const [i, j] = el.dataset.quizChoice.split(':').map(Number);
+    runAnswers[i] = j; delete runFeedback[i];
+    const feedback = $('#feedback-' + i); if (feedback) feedback.innerHTML = '';
+    saveRun(); if (activeRun.mode === 'practice') await checkRunAnswer(i); return;
+  }
+  if (el.dataset.checkShort != null) { await checkRunAnswer(Number(el.dataset.checkShort)); return; }
   if (el.dataset.quizChoice != null && route === 'quiz') {
     const [i, j] = el.dataset.quizChoice.split(':').map(Number), q = findQuiz(routeId);
     const a = state.drafts[q.id] || Array(q.questions.length).fill(null);
     a[i] = j; state.drafts[q.id] = a; save(); refreshQuizUI(); return;
+  }
+  if (el.dataset.flag != null && route === 'take' && activeRun) {
+    const i = Number(el.dataset.flag);
+    if (runFlags.includes(i)) runFlags = runFlags.filter(n => n !== i); else runFlags.push(i);
+    sessionStorage.setItem('devai-flags-' + activeRun.id, JSON.stringify(runFlags)); refreshQuizUI(); return;
   }
   if (el.dataset.flag != null && route === 'quiz') {
     state.quizFlags ||= {}; const flags = state.quizFlags[routeId] ||= [], i = Number(el.dataset.flag);
@@ -749,6 +821,7 @@ document.addEventListener('click', async e => {
         $('#edit-question-' + (editor.questions.length - 1))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       } break;
     case 'ask-submit': modal = 'submit-run'; renderModal(); break;
+    case 'change-code': joinPreview = null; render(); break;
     case 'confirm-submit': await submitRun(); break;
     case 'refresh-submissions': submissionList = null; await loadDetail('submissions', routeId); break;
     case 'copy-code':
@@ -778,7 +851,11 @@ document.addEventListener('input', e => {
     if (footer) footer.textContent = 'Nhận diện ' + count + ' câu hỏi';
     if (button) button.disabled = !count || importBusy;
   }
-  if (el.dataset.runShort != null && activeRun) { runAnswers[Number(el.dataset.runShort)] = el.value; saveRun(); }
+  if (el.dataset.runShort != null && activeRun) {
+    const i = Number(el.dataset.runShort); runAnswers[i] = el.value; delete runFeedback[i];
+    const feedback = $('#feedback-' + i); if (feedback) feedback.innerHTML = '';
+    saveRun();
+  }
   if (el.dataset.shortAnswer && route === 'quiz') {
     const q = findQuiz(routeId), a = state.drafts[routeId] || Array(q.questions.length).fill(null);
     a[quizIndex] = el.value; state.drafts[routeId] = a; save();
@@ -842,8 +919,33 @@ document.addEventListener('submit', async e => {
     const fields = Object.fromEntries(new FormData(form)), code = fields.code.trim().toUpperCase();
     const submit = form.querySelector('[type=submit]'); submit.disabled = true;
     try {
-      const { run } = await api('exams/' + code + '/start', 'POST', { name: fields.name });
-      activeRun = run; runAnswers = Array(run.exam.questions.length).fill(null); saveRun(); goto('take', run.id);
+      const { exam } = await api('exams/' + code + '/info');
+      joinPreview = { code, exam }; render();
+    } catch (err) { form.querySelector('.form-error').textContent = err.message; submit.disabled = false; }
+    return;
+  }
+  if (form.id === 'recover-run-form') {
+    const code = new FormData(form).get('code').trim().toUpperCase();
+    try {
+      const { exam } = await api('exams/' + code + '/info');
+      const saved = JSON.parse(sessionStorage.getItem('devai-run-' + routeId));
+      if (!Array.isArray(saved) || saved.length !== exam.total) throw new Error('Số câu không khớp với bài đã lưu.');
+      recoveryAnswers = saved; joinPreview = { code, exam, recovering: true }; goto('join');
+    } catch (err) { form.querySelector('.form-error').textContent = err.message; }
+    return;
+  }
+  if (form.id === 'start-run-form' && joinPreview) {
+    const fields = Object.fromEntries(new FormData(form)), submit = form.querySelector('[type=submit]');
+    submit.disabled = true;
+    try {
+      const recovering = joinPreview.recovering;
+      const { run } = await api('exams/' + joinPreview.code + '/start', 'POST', {
+        name: fields.name, scope: recovering ? '' : fields.scope, mode: recovering ? 'exam' : fields.mode, minutes: Number(fields.minutes),
+        shuffleQuestions: !recovering && !!fields.shuffleQuestions, shuffleOptions: !recovering && !!fields.shuffleOptions
+      });
+      activeRun = run; runAnswers = recovering && recoveryAnswers ? [...recoveryAnswers] : Array(run.exam.questions.length).fill(null);
+      recoveryAnswers = null; runFlags = []; runFeedback = {};
+      saveRun(); goto('take', run.id);
     } catch (err) { form.querySelector('.form-error').textContent = err.message; submit.disabled = false; }
     return;
   }

@@ -36,12 +36,18 @@ export function parseQuestions(text, library = []) {
     if (/^(?:\[\[CORRECT\]\]|\[x\]|[✓✔✅])\s*[A-D][.)]\s/u.test(s)) return [s];
     return s.split(/(?<!\S)(?=[A-D][.)]\s)/u);
   }).map(x => x.trim()).filter(Boolean);
-  const questions = [], keys = new Map(); let current = null, keyMode = false, lastOption = -1;
+  const questions = [], keys = new Map(); let current = null, keyMode = false, lastOption = -1, section = '';
   const keyPairs = line => {
     for (const m of line.matchAll(/(?:Câu\s*)?(\d+)\s*[.)\-:：]\s*([A-D])(?=\s|[,;.]|$)/giu))
       keys.set(Number(m[1]), m[2].toUpperCase());
   };
   for (const line of lines) {
+    const lesson = line.match(/^Bài\s+(\d+)\s*[:.\-–]?\s*(.*)$/iu);
+    if (lesson) {
+      section = ('Bài ' + lesson[1] + (lesson[2] ? ' · ' + lesson[2] : '')).slice(0, 100);
+      current = null; lastOption = -1; keyMode = false; continue;
+    }
+    if (/^PHẦN\s+[IVX\d]+[.\s:]/iu.test(line)) continue;
     const keyHeader = line.match(/^(?:(?:Đáp án|Dap an)(?:\s+(?:đúng|tham khảo|trắc nghiệm))?|Answer key|Correct answer|Answers?)\s*[:：]?\s*(.*)$/iu);
     if (keyHeader) {
       const tail = keyHeader[1].trim();
@@ -53,7 +59,7 @@ export function parseQuestions(text, library = []) {
     const heading = line.match(/^(?:Câu(?:\s*hỏi)?|Cau|Question)\s*(\d+)\s*[.:)\-]?\s*(.*)$/iu) ||
       line.match(/^(\d+)[.)]\s+(.+)$/u);
     if (heading) {
-      current = { number: Number(heading[1]), text: heading[2].trim(), options: [], letters: [], marked: [], key: '' };
+      current = { number: Number(heading[1]), text: heading[2].trim(), options: [], letters: [], marked: [], key: '', section };
       questions.push(current); lastOption = -1; continue;
     }
     if (!current) continue;
@@ -70,7 +76,7 @@ export function parseQuestions(text, library = []) {
   }
   return questions.slice(0, 100).filter(q => q.text.trim()).map(q => {
     const key = keys.get(q.number) || q.key;
-    if (!q.options.length) return { type: 'short', text: q.text.trim(), answer: key || '', explanation: '', source: key ? 'key' : 'missing' };
+    if (!q.options.length) return { type: 'short', text: q.text.trim(), answer: key || '', explanation: '', section: q.section, source: key ? 'key' : 'missing' };
     const options = q.options.slice(0, 4);
     while (options.length < 2) options.push('');
     let correct = -1, source = 'missing';
@@ -82,6 +88,6 @@ export function parseQuestions(text, library = []) {
     if (correct < 0 && q.marked.length === 1 && q.marked[0] < options.length) { correct = q.marked[0]; source = 'marked'; }
     if (correct < 0) { correct = suggest({ text: q.text, options }, library); if (correct >= 0) source = 'suggested'; }
     const type = options.length === 2 && normalize(options[0]) === 'đúng' && normalize(options[1]) === 'sai' ? 'boolean' : 'single';
-    return { type, text: q.text.trim(), options, correct, answer: '', explanation: '', source };
+    return { type, text: q.text.trim(), options, correct, answer: '', explanation: '', section: q.section, source };
   });
 }
